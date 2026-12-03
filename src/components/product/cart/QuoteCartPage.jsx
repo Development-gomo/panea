@@ -415,6 +415,36 @@ export default function QuoteCartPage({
                     : "Request a quote"}
               </button>
 
+              <div className="form-privacy text-sm text-white/60 [&_a]:underline">
+                {lang === "sv" ? (
+                  <p>
+                    Vi behandlar dina personuppgifter för att besvara din
+                    förfrågan. Läs mer i vår{" "}
+                    <a
+                      href="https://panea.se/integrity-policy"
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      integritetspolicy
+                    </a>
+                    .
+                  </p>
+                ) : (
+                  <p>
+                    We process your personal data to respond to your enquiry.
+                    Read more in our{" "}
+                    <a
+                      href="https://panea.se/en/privacy-policy"
+                      target="_blank"
+                      rel="noopener"
+                    >
+                      privacy policy
+                    </a>
+                    .
+                  </p>
+                )}
+              </div>
+
               {submitMessage && (
                 <p className="text-[13px] leading-5 text-white">
                   {submitMessage}
