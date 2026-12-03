@@ -250,6 +250,14 @@ export default function CareerApplicationModal({
             {status.submitting ? (isSv ? "Skickar…" : "Sending…") : isSv ? "Skicka" : "Send"}
           </button>
 
+          {/* Per-form privacy line from CF7 (privacyHtml), directly below the submit button. */}
+          {schema?.privacyHtml ? (
+            <div
+              className="form-privacy mt-4 text-[11px] leading-[1.5] text-(--color-body)/70 [&_a]:underline"
+              dangerouslySetInnerHTML={{ __html: schema.privacyHtml }}
+            />
+          ) : null}
+
           {status.message && <p role="status" className={`mt-4 text-[13px] ${status.ok ? "text-green-700" : "text-red-700"}`}>{status.message}</p>}
         </form>
       </div>

@@ -139,7 +139,74 @@ function getFileRules(field) {
   return { extensions, maxBytes, limitLabel: rawLimit };
 }
 
+function isAcceptanceField(field) {
+  return String(field?.type || "").replace("*", "") === "acceptance";
+}
+
+// labelHtml comes from CF7 (already kses'd by the endpoint). Force every link
+// to open in a new tab; the first duplicate attribute wins, so ours go first.
+function acceptanceLabelHtml(field) {
+  const html = field?.labelHtml;
+  if (!html) return "";
+  return String(html).replace(
+    /<a\s/gi,
+    '<a target="_blank" rel="noopener noreferrer" ',
+  );
+}
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Unticked checkbox for a CF7 [acceptance] field. Sends "1" when ticked.
+function AcceptanceField({ field, value, setValue, error, variant, idPrefix }) {
+  const isFooter = variant === "footer";
+  const dark = isFooter || variant === "solution";
+  const inputId = `${idPrefix}-${field.key}`;
+  const errorId = `${inputId}-error`;
+  const html = acceptanceLabelHtml(field);
+  const textClass = dark ? "text-white/70" : "text-black/70";
+  const linkClass = dark
+    ? "[&_a]:underline [&_a]:transition-colors [&_a:hover]:text-white"
+    : "[&_a]:underline";
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-start gap-3">
+        <input
+          id={inputId}
+          name={field.key}
+          type="checkbox"
+          checked={value === "1"}
+          onChange={(e) => setValue(field.key, e.target.checked ? "1" : "")}
+          aria-required={field.required || undefined}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          className={`mt-[3px] h-4 w-4 shrink-0 cursor-pointer ${
+            dark ? "accent-[#B8D1D1]" : "accent-(--color-brand)"
+          }`}
+        />
+        {html ? (
+          <label
+            htmlFor={inputId}
+            className={`text-sm leading-snug ${textClass} ${linkClass}`}
+            dangerouslySetInnerHTML={{ __html: html }}
+          />
+        ) : (
+          <label htmlFor={inputId} className={`text-sm leading-snug ${textClass}`}>
+            {field.label || field.key}
+          </label>
+        )}
+      </div>
+      {error ? (
+        <p
+          id={errorId}
+          className={`text-xs ${dark ? "text-red-300" : "text-red-600"}`}
+        >
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 // Browser autofill hints, guessed from the CF7 field type and name.
 function getAutoComplete(field) {
@@ -188,6 +255,19 @@ function Field({
       {error}
     </p>
   ) : null;
+
+  if (isAcceptanceField(field)) {
+    return (
+      <AcceptanceField
+        field={field}
+        value={value}
+        setValue={setValue}
+        error={error}
+        variant={variant}
+        idPrefix={idPrefix}
+      />
+    );
+  }
 
   if (field.type === "textarea") {
     return (
@@ -328,6 +408,9 @@ export default function ContactForm({
       : "Failed to send. Please try again.",
     required: isSv ? "Detta fält är obligatoriskt" : "This field is required",
     invalidEmail: isSv ? "Ange en giltig e-postadress" : "Please enter a valid email address",
+    acceptRequired: isSv
+      ? "Du måste godkänna för att prenumerera."
+      : "Please tick the box to subscribe.",
   };
   // Unique per form instance, so two forms on one page never share input ids.
   const idPrefix = `cf7-${useId().replace(/:/g, "")}`;
@@ -374,6 +457,27 @@ export default function ContactForm({
       });
       setValues({ [footerField.key]: "" });
       setState({ loading: false, submitting: false, ok: false, msg: "" });
+
+      // The email field above renders instantly. Fetch the real form in the
+      // background and add any consent (acceptance) fields it defines. If
+      // the fetch fails, the form works as before without them.
+      getCf7FormSchema(formId, lang)
+        .then((data) => {
+          if (!alive) return;
+          const extra = (data?.fields || []).filter(isAcceptanceField);
+          if (!extra.length) return;
+          setSchema((prev) =>
+            prev ? { ...prev, fields: [...prev.fields, ...extra] } : prev,
+          );
+          setValues((prev) => {
+            const next = { ...prev };
+            extra.forEach((f) => {
+              if (!(f.key in next)) next[f.key] = "";
+            });
+            return next;
+          });
+        })
+        .catch(() => {});
 
       return () => {
         alive = false;
@@ -422,6 +526,13 @@ export default function ContactForm({
     for (const f of fields) {
       // Filled from the page path on submit, never by the visitor.
       if (isBusinessAreaField(f)) continue;
+
+      if (isAcceptanceField(f)) {
+        if (f.required && values[f.key] !== "1") {
+          next[f.key] = variant === "footer" ? t.acceptRequired : t.required;
+        }
+        continue;
+      }
 
       if (isFileField(f)) {
         const file = values[f.key];
@@ -588,6 +699,10 @@ export default function ContactForm({
     const emailField =
       fields.find((field) => field.type === "email") || fields[0];
     const emailError = emailField ? errors[emailField.key] : "";
+    const acceptanceFields = fields.filter(isAcceptanceField);
+    const hasAcceptanceError = acceptanceFields.some((f) => errors[f.key]);
+    // The checkbox shows its own error, so skip the generic "check fields" text.
+    const footerMsg = emailError || (hasAcceptanceError ? "" : state.msg);
 
     return (
       <form onSubmit={onSubmit} className={className} noValidate>
@@ -630,13 +745,26 @@ export default function ContactForm({
           </button>
         </div>
 
-        {(emailError || state.msg) && (
+        {acceptanceFields.map((f) => (
+          <div key={f.key} className="mt-4">
+            <AcceptanceField
+              field={f}
+              value={values[f.key]}
+              setValue={setValue}
+              error={errors[f.key]}
+              variant="footer"
+              idPrefix="footer-contact"
+            />
+          </div>
+        ))}
+
+        {footerMsg && (
           <p
             role="status"
             aria-live="polite"
             className={`mt-3 text-sm ${state.ok ? "text-[#B8D1D1]" : "text-red-300"}`}
           >
-            {emailError || state.msg}
+            {footerMsg}
           </p>
         )}
       </form>
@@ -665,7 +793,12 @@ export default function ContactForm({
         {fields.filter((f) => !isBusinessAreaField(f)).map((f) => (
           <div
             key={`${f.key}-${resetKey}`}
-            className={variant === "solution" && f.type === "textarea" ? "md:col-span-2" : ""}
+            className={
+              variant === "solution" &&
+              (f.type === "textarea" || isAcceptanceField(f))
+                ? "md:col-span-2"
+                : ""
+            }
           >
             <Field
               field={f}
@@ -679,18 +812,6 @@ export default function ContactForm({
           </div>
         ))}
       </div>
-
-      {/* Per-form text: the <p class="form-privacy"> written in the CF7
-          template, sent by the panea/v1/cf7-form endpoint as privacyHtml
-          (already passed through wp_kses_post there). */}
-      {schema?.privacyHtml ? (
-        <div
-          className={`form-privacy text-sm [&_a]:underline ${
-            variant === "solution" ? "text-white/60" : "text-black/60"
-          }`}
-          dangerouslySetInnerHTML={{ __html: schema.privacyHtml }}
-        />
-      ) : null}
 
       <button
         type="submit"
@@ -715,6 +836,19 @@ export default function ContactForm({
           {state.submitting ? t.sending : submitLabel || t.submit}
         </span>
       </button>
+
+      {/* Per-form text: the <p class="form-privacy"> written in the CF7
+          template, sent by the panea/v1/cf7-form endpoint as privacyHtml
+          (already passed through wp_kses_post there). Shown directly below
+          the submit button. */}
+      {schema?.privacyHtml ? (
+        <div
+          className={`form-privacy text-sm [&_a]:underline ${
+            variant === "solution" ? "text-white/60" : "text-black/60"
+          }`}
+          dangerouslySetInnerHTML={{ __html: schema.privacyHtml }}
+        />
+      ) : null}
 
       {state.msg ? (
         <p
