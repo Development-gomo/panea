@@ -127,7 +127,16 @@ function groupByTeamType(members, teamTypes) {
 
     types.forEach((slug) => {
       if (!groups.has(slug)) {
-        groups.set(slug, { slug, title: humanizeSlug(slug), members: [] });
+        // Prefer the real term name from the member's teamtype_terms (keeps
+        // Swedish letters); fall back to the slug-based label.
+        const termName = (member?.teamtype_terms || []).find(
+          (term) => term?.slug === slug
+        )?.name;
+        groups.set(slug, {
+          slug,
+          title: termName ? decodeHtml(termName) : humanizeSlug(slug),
+          members: [],
+        });
       }
       groups.get(slug).members.push(member);
     });

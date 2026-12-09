@@ -244,10 +244,12 @@ function SolutionSlideCard({ row, lang }) {
 
       <div className="absolute inset-0 bg-[#1E2E31] opacity-0 transition-opacity duration-0 group-hover:duration-500 group-hover:opacity-100" />
 
-      <div className="absolute inset-x-0 bottom-[51px] text-white transition-opacity duration-0 group-hover:duration-300 group-hover:opacity-0">
+      {/* One blurred panel behind both the text and the CTA row (the pb-[51px]
+          reserves the CTA row's height), so there is no seam between them. */}
+      <div className="absolute inset-x-0 bottom-0 bg-black/25 pb-[51px] text-white shadow-[0_-12px_36px_rgba(0,0,0,0.3)] backdrop-blur-md transition-opacity duration-0 group-hover:duration-300 group-hover:opacity-0">
         <div
           data-solution-panel
-          className="bg-black/25 px-5 py-5 shadow-[0_-12px_36px_rgba(0,0,0,0.3)] backdrop-blur-md md:px-6 md:py-6">
+          className="px-5 py-5 md:px-6 md:py-6">
           {title && (
             <h3 className="mb-3 text-[18px] font-normal leading-tight md:text-[24px]">
               {title}
@@ -285,7 +287,7 @@ function SolutionSlideCard({ row, lang }) {
           isContactSolution && allButtons.length === 1
             ? "grid-cols-[1fr_auto] [&>a]:whitespace-nowrap"
             : "grid-cols-2"
-        } border-t border-white/15 bg-black/25 backdrop-blur-md transition-colors duration-0 group-hover:duration-300 group-hover:bg-[#1E2E31] group-hover:backdrop-blur-0`}>
+        } border-t border-white/15 transition-colors duration-0 group-hover:duration-300 group-hover:bg-[#1E2E31]`}>
           {allButtons.length === 1 && <span aria-hidden="true" />}
 
           {allButtons.map((button, index) => (
