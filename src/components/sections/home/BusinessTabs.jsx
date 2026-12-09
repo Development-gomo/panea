@@ -21,8 +21,8 @@ const CTA_LABELS = {
 
 // Used on the home and about pages (ctaVariant="segment").
 const SEGMENT_CTA_LABELS = {
-  en: "Learn more",
-  sv: "Läs mer",
+  en: "Explore segment",
+  sv: "Utforska bransch",
 };
 
 function getImageUrl(item) {
@@ -262,7 +262,9 @@ export default function BusinessTabs({
             </ul>
           </div>
 
-          <div className="relative min-h-[340px] overflow-hidden rounded-[10px] bg-(--color-body) md:min-h-[407px]">
+          {/* Below md the text panel sits in the flow (pt leaves room for the
+              logo and some image), so the card grows to fit its content. */}
+          <div className="relative flex min-h-[340px] flex-col justify-end overflow-hidden rounded-[10px] bg-(--color-body) pt-[96px] md:block md:min-h-[407px] md:pt-0">
             {activeImage ? (
               <Image
                 key={activeImage}
@@ -288,7 +290,7 @@ export default function BusinessTabs({
               />
             </div>
 
-            <div className="absolute inset-x-0 bottom-0 text-white">
+            <div className="relative text-white md:absolute md:inset-x-0 md:bottom-0">
               <div className=" backdrop-blur-md">
                 <div className="p-6">
                   {activeItem.title && (
