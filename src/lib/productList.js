@@ -128,6 +128,26 @@ export function trimProductForList(product) {
 }
 
 /**
+ * Language of a WP product, read from its `link` (WPML puts non-default
+ * languages in a directory: /en/product/x/; the default language has none).
+ * The REST API ignores `lang` for products and exposes no language field, but
+ * this matches the product's categories for every product. Returns null when
+ * there is no usable link.
+ */
+export function getProductLangFromLink(link, langs, defaultLang) {
+  if (typeof link !== "string" || !link) return null;
+
+  let path = link;
+  try {
+    path = new URL(link).pathname;
+  } catch {
+    // relative link: use as is
+  }
+  const first = path.split("/").filter(Boolean)[0];
+  return langs.includes(first) && first !== defaultLang ? first : defaultLang;
+}
+
+/**
  * Ids of categories that have products (own or in a sub-category), from the
  * category terms' `count` field. Returns null when counts are unavailable, so
  * callers never hide categories by mistake.

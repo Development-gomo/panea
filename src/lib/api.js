@@ -1,7 +1,12 @@
 import { DEFAULT_LANG, SUPPORTED_LANGS, langHome, langHref } from "@/config";
 import { WP_BASE } from "@/config";
 import { cache } from "react";
-import { trimProductForList } from "@/lib/productList";
+import { getProductLangFromLink, trimProductForList } from "@/lib/productList";
+
+// Products ignore the `lang` REST parameter (every product comes back in both
+// languages), so a product's language is read from its `link` (/en/product/...).
+const productLang = (link) =>
+  getProductLangFromLink(link, SUPPORTED_LANGS, DEFAULT_LANG);
 
 // Process-level cache for WP responses. Needed on top of Next's fetch data
 // cache because that cache silently refuses to store responses over 2MB
@@ -188,10 +193,14 @@ export async function getProductBySlug(slug, lang = DEFAULT_LANG) {
       return null;
     }
 
+    // A slug can belong to a product in each language (and `lang` is ignored),
+    // so pick the one in the requested language. A product that only exists in
+    // the other language is not returned (see getProductTranslationSlug).
     return (
-      entries.find((entry) => entry.lang === lang) ||
-      entries.find((entry) => entry.slug === slug) ||
-      entries[0]
+      entries.find((entry) => {
+        const entryLang = productLang(entry.link);
+        return !entryLang || entryLang === lang;
+      }) || null
     );
   };
 
@@ -205,7 +214,10 @@ export async function getProductBySlug(slug, lang = DEFAULT_LANG) {
   const storeProducts = await fetchWP(
     `/wc/store/v1/products?slug=${encodeURIComponent(slug)}`
   );
-  const storeProduct = Array.isArray(storeProducts) ? storeProducts[0] : null;
+  const storeProduct = Array.isArray(storeProducts)
+    ? storeProducts.find((item) => item?.id === product.id) ||
+      (storeProducts.length === 1 ? storeProducts[0] : null)
+    : null;
 
   return storeProduct
     ? {
@@ -468,7 +480,7 @@ async function mergeStoreImages(products = [], { onlyIds = null } = {}) {
 // is left out (it made each 100-product page ~2.7 MB / 20s); the featured
 // image and the store data are fetched separately, in small batches.
 const WEBSHOP_PRODUCT_FIELDS =
-  "id,slug,title,date,featured_media,product_brand,product_cat,acf";
+  "id,slug,title,date,link,featured_media,product_brand,product_cat,acf";
 const WEBSHOP_CONCURRENCY = 4;
 
 class CatalogueFetchError extends Error {}
@@ -532,8 +544,8 @@ async function fetchPagesParallel(endpoint, { perPage = 100, revalidate } = {}) 
 }
 
 // Adds the featured media (as `_embedded["wp:featuredmedia"]`, the shape the
-// cards already read, matched by id) and the store product (as `woo`, matched
-// by slug), both fetched in batches of 100.
+// cards already read) and the store product (as `woo`), both matched by id
+// and fetched in batches of 100.
 async function attachListExtras(products) {
   const productIds = [...new Set(products.map((p) => p?.id).filter(Boolean))];
   const mediaIds = [
@@ -563,20 +575,19 @@ async function attachListExtras(products) {
   const mediaById = new Map(
     results.slice(0, mediaTasks.length).flat().map((m) => [m.id, m])
   );
-  // Matched by slug, exactly as the webshop always did. SV and EN versions of
-  // a product can share a slug, and the brand filter results depend on which
-  // store entry each one gets, so this is kept as it was.
-  const storeBySlug = new Map(
+  // Matched by id: the list holds one language, but SV and EN products can
+  // share a slug, so a slug match could attach the other language's brands.
+  const storeById = new Map(
     results
       .slice(mediaTasks.length)
       .flat()
-      .filter((s) => s?.slug)
-      .map((s) => [s.slug, s])
+      .filter((s) => s?.id)
+      .map((s) => [s.id, s])
   );
 
   return products.map((product) => {
     const media = mediaById.get(product.featured_media);
-    const woo = storeBySlug.get(product.slug);
+    const woo = storeById.get(product.id);
     return {
       ...product,
       ...(media ? { _embedded: { "wp:featuredmedia": [media] } } : {}),
@@ -620,7 +631,12 @@ async function loadAllProducts(lang) {
     );
     if (list.length === 0) return [];
 
-    const unique = [...new Map(list.map((p) => [p?.id, p])).values()].sort(
+    // Only this language's products (the REST `lang` parameter is ignored).
+    const inLang = list.filter((p) => {
+      const itemLang = productLang(p?.link);
+      return !itemLang || itemLang === lang;
+    });
+    const unique = [...new Map(inLang.map((p) => [p?.id, p])).values()].sort(
       (a, b) =>
         String(b?.date || "").localeCompare(String(a?.date || "")) ||
         (a?.id || 0) - (b?.id || 0)
@@ -670,6 +686,26 @@ export async function getProductsByCategory(categoryId, lang = DEFAULT_LANG) {
 // most recently published N products, sorted server-side, instead of
 // pulling the entire catalog just to sample a handful client-side.
 export async function getRecentProducts(lang = DEFAULT_LANG, limit = 6) {
+  // `lang` is ignored for products, so find this language's newest ids first.
+  const recent = await fetchWP(
+    `/wp/v2/product?per_page=${Math.min(100, limit * 8)}&orderby=date&order=desc&_fields=id,link`
+  );
+  const recentIds = Array.isArray(recent)
+    ? recent
+        .filter((item) => {
+          const itemLang = productLang(item?.link);
+          return !itemLang || itemLang === lang;
+        })
+        .slice(0, limit)
+        .map((item) => item.id)
+    : [];
+  if (recentIds.length > 0) {
+    const inLang = await fetchWP(
+      `/wp/v2/product?include=${recentIds.join(",")}&per_page=${limit}&orderby=include&_embed&acf_format=standard`
+    );
+    if (Array.isArray(inLang) && inLang.length > 0) return inLang;
+  }
+
   const products = await fetchWP(
     `/wp/v2/product?lang=${lang}&per_page=${limit}&orderby=date&order=desc&_embed&acf_format=standard`
   );
@@ -679,6 +715,28 @@ export async function getRecentProducts(lang = DEFAULT_LANG, limit = 6) {
     `/wp/v2/products?lang=${lang}&per_page=${limit}&orderby=date&order=desc&_embed&acf_format=standard`
   );
   return Array.isArray(fallbackProducts) ? fallbackProducts : [];
+}
+
+// For a slug that has no product in `lang`: the slug of its translation in
+// `lang`, or null (no such product, or no translation). Used to redirect
+// /en/<sv-slug> to /en/<en-slug> and /<en-slug> to /<sv-slug>.
+export async function getProductTranslationSlug(slug, lang = DEFAULT_LANG) {
+  if (!slug) return null;
+
+  const entries = await fetchWP(
+    `/wp/v2/product?slug=${encodeURIComponent(slug)}&per_page=100&_fields=id,slug,link`
+  );
+  if (!Array.isArray(entries) || entries.length === 0) return null;
+  if (entries.some((entry) => productLang(entry.link) === lang)) return null;
+
+  const other = entries[0];
+  const target = await getTranslatedSlug(
+    other.id,
+    "product",
+    productLang(other.link) || DEFAULT_LANG,
+    lang
+  );
+  return target && target !== slug ? target : null;
 }
 
 export async function getProductSlugs(lang = DEFAULT_LANG) {
@@ -827,7 +885,8 @@ export async function getRelatedProducts(product, lang = DEFAULT_LANG, limit = 8
   if (!product?.id) return [];
 
   const categoryIds = getProductCategoryIds(product);
-  const endpoints = ["product", "products"];
+  // Without categories the query below would not be limited to one language.
+  const endpoints = categoryIds.length > 0 ? ["product", "products"] : [];
 
   for (const endpoint of endpoints) {
     const categoryQuery = categoryIds.length > 0
