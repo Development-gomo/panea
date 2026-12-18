@@ -1,5 +1,5 @@
 import ProductCategoryPage from "@/components/product/productcategory/ProductCategoryPage";
-import { getAllProducts, getProductCategories } from "@/lib/api";
+import { getProductCategories, getProductsByCategory } from "@/lib/api";
 import {
   buildMetadataFromYoast,
   buildSchemaFromYoast,
@@ -14,11 +14,14 @@ import { notFound } from "next/navigation";
 export const revalidate = 3600;
 
 export async function generateStaticParams() {
+  // The default language is already prerendered by app/product-category, so
+  // /sv/product-category/x renders on demand (same URL, no second build).
+  const langs = SUPPORTED_LANGS.filter((lang) => lang !== DEFAULT_LANG);
   const results = await Promise.all(
-    SUPPORTED_LANGS.map((lang) => getProductCategories(lang))
+    langs.map((lang) => getProductCategories(lang))
   );
 
-  return SUPPORTED_LANGS.flatMap((lang, index) =>
+  return langs.flatMap((lang, index) =>
     (Array.isArray(results[index]) ? results[index] : [])
       .filter((category) => !category.parent && category.slug)
       .map((category) => ({ lang, category: category.slug }))
@@ -49,7 +52,7 @@ export async function generateMetadata({ params }) {
     fallbackImage: category
       ? categoryShareImage(
           category,
-          await getAllProducts(lang),
+          await getProductsByCategory(category.id, lang),
           allCategories
         )
       : null,

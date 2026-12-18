@@ -422,6 +422,7 @@ function ProductCard({ product, lang, quoteCartItems = [] }) {
 
 export default function ProductCategoryProductsSection({
   products = [],
+  nonEmptyCategoryIds,
   categories = [],
   brands = [],
   categorySlug = "",
@@ -457,6 +458,19 @@ export default function ProductCategoryProductsSection({
     const topLevel = categories.filter(
       (category) => !getCategoryParentId(category)
     );
+
+    // The page passes only this category's products, so which categories are
+    // non-empty comes from the server (category counts). null = counts
+    // unknown, so show everything.
+    if (nonEmptyCategoryIds === null) return topLevel;
+    if (Array.isArray(nonEmptyCategoryIds)) {
+      const nonEmpty = new Set(nonEmptyCategoryIds);
+      return topLevel.filter(
+        (category) =>
+          nonEmpty.has(Number(category.id)) || category.slug === categorySlug
+      );
+    }
+
     if (products.length === 0) return topLevel;
 
     const idsWithProducts = getCategoryIdsWithProducts(products, categories);
@@ -465,7 +479,7 @@ export default function ProductCategoryProductsSection({
         idsWithProducts.has(Number(category.id)) ||
         category.slug === categorySlug
     );
-  }, [categories, products, categorySlug]);
+  }, [categories, products, nonEmptyCategoryIds, categorySlug]);
   const activeCategory = categories.find(
     (category) => category.slug === categorySlug
   );

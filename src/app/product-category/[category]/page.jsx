@@ -1,5 +1,5 @@
 import ProductCategoryPage from "@/components/product/productcategory/ProductCategoryPage";
-import { getAllProducts, getProductCategories } from "@/lib/api";
+import { getProductCategories, getProductsByCategory } from "@/lib/api";
 import {
   buildMetadataFromYoast,
   buildSchemaFromYoast,
@@ -42,7 +42,7 @@ export async function generateMetadata({ params }) {
     fallbackImage: category
       ? categoryShareImage(
           category,
-          await getAllProducts(DEFAULT_LANG),
+          await getProductsByCategory(category.id, DEFAULT_LANG),
           allCategories
         )
       : null,

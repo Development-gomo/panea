@@ -1,6 +1,7 @@
 import { DEFAULT_LANG, SUPPORTED_LANGS, langHome, langHref } from "@/config";
 import { WP_BASE } from "@/config";
 import { cache } from "react";
+import { trimProductForList } from "@/lib/productList";
 
 // Process-level cache for WP responses. Needed on top of Next's fetch data
 // cache because that cache silently refuses to store responses over 2MB
@@ -8,6 +9,19 @@ import { cache } from "react";
 // this, every static page render re-fetches those multi-MB payloads from the
 // WP backend, which is what causes build timeouts on large sites.
 const memoryCache = new Map();
+
+// The in-process cache never outlives this, whatever `revalidate` asks for, so
+// a page regenerated after its Next revalidate can't reuse hour-old data.
+const MEMORY_CACHE_MAX_AGE_S = 15 * 60;
+
+// Per attempt, and how many attempts: a slow WordPress call must fail fast
+// enough to stay inside the 60s per-page static generation limit.
+const FETCH_TIMEOUT_MS = 20000;
+const FETCH_MAX_ATTEMPTS = 2;
+
+// Catalogue data (products, categories, brands, store images): ten minutes.
+// WordPress doesn't call /api/revalidate for products or categories yet.
+const CATALOGUE_REVALIDATE = 600;
 
 // Deduped fetch: React.cache ensures identical calls within the same
 // server render are only executed once (works across page + generateMetadata).
@@ -17,31 +31,46 @@ const _fetchWP = cache(async function _fetchWP(
   tagsKey = "",
   useMemoryCache = true
 ) {
-  const now = Date.now();
   const cached = useMemoryCache ? memoryCache.get(url) : null;
-  const isFresh =
-    cached && (revalidate === false || now - cached.time < revalidate * 1000);
+  const memoryTtlMs =
+    revalidate === false
+      ? Infinity
+      : Math.min(revalidate, MEMORY_CACHE_MAX_AGE_S) * 1000;
+  const isFresh = cached && Date.now() - cached.time < memoryTtlMs;
 
   if (isFresh) {
     return cached.data;
   }
 
   // A single transient failure (timeout, bot-protection challenge page, etc.)
-  // must not silently render an empty page section — retry a couple of times
-  // before giving up.
-  for (let attempt = 0; attempt < 3; attempt += 1) {
+  // must not silently render an empty page section — retry before giving up.
+  for (let attempt = 0; attempt < FETCH_MAX_ATTEMPTS; attempt += 1) {
     try {
       const tags = tagsKey ? tagsKey.split(",") : [];
-      const res = await fetch(url, { next: { revalidate, tags } });
+      const res = await fetch(url, {
+        next: { revalidate, tags },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
       const data = await res.json();
-      if (useMemoryCache) {
-        memoryCache.set(url, { data, time: now });
+
+      if (res.ok) {
+        // Timestamp after the fetch, so slow responses aren't born stale.
+        if (useMemoryCache) {
+          memoryCache.set(url, { data, time: Date.now() });
+        }
+        return data;
       }
-      return data;
+
+      // 4xx: callers rely on WP's error body (e.g. rest_no_route) to fall
+      // through to another endpoint, so return it, but never cache it.
+      if (res.status < 500) return data;
+      // 5xx: treat like a transient failure and retry.
     } catch {
-      if (attempt < 2) {
-        await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
-      }
+      // timeout, network error or non-JSON body: retry
+    }
+
+    if (attempt < FETCH_MAX_ATTEMPTS - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
     }
   }
 
@@ -59,13 +88,14 @@ export function fetchWP(
   return _fetchWP(url, revalidate, tagsKey, useMemoryCache);
 }
 
-async function fetchAllWP(endpoint, { perPage = 20 } = {}) {
+async function fetchAllWP(endpoint, { perPage = 20, revalidate } = {}) {
   const items = [];
   const separator = endpoint.includes("?") ? "&" : "?";
 
   for (let page = 1; page <= 100; page += 1) {
     const pageItems = await fetchWP(
-      `${endpoint}${separator}per_page=${perPage}&page=${page}`
+      `${endpoint}${separator}per_page=${perPage}&page=${page}`,
+      revalidate === undefined ? undefined : { revalidate }
     );
 
     if (!Array.isArray(pageItems) || pageItems.length === 0) break;
@@ -398,41 +428,89 @@ export async function getPostCategories(lang = DEFAULT_LANG) {
   return categories;
 }
 
+// Attaches the WooCommerce store product (images, brands, attributes) to each
+// WP product as `woo`, matched by slug. With `onlyIds` it asks the store API
+// for just those products; otherwise it reads every page of the store list
+// (the store has 279 products, the default page size caps at 100).
+async function mergeStoreImages(products = [], { onlyIds = null } = {}) {
+  const storeProducts = onlyIds
+    ? await fetchAllWP(
+        `/wc/store/v1/products?include=${onlyIds.join(",")}`,
+        { perPage: 100, revalidate: CATALOGUE_REVALIDATE }
+      )
+    : await fetchAllWP(`/wc/store/v1/products`, {
+        perPage: 100,
+        revalidate: CATALOGUE_REVALIDATE,
+      });
+  if (!Array.isArray(storeProducts) || storeProducts.length === 0) {
+    return products;
+  }
+
+  const storeBySlug = new Map(
+    storeProducts
+      .filter((product) => product?.slug)
+      .map((product) => [product.slug, product])
+  );
+
+  return products.map((product) => {
+    const storeProduct = storeBySlug.get(product.slug);
+    return storeProduct
+      ? {
+          ...product,
+          woo: storeProduct,
+        }
+      : product;
+  });
+}
+
 export async function getAllProducts(lang = DEFAULT_LANG) {
-  const mergeStoreImages = async (products = []) => {
-    const storeProducts = await fetchWP(`/wc/store/v1/products?per_page=100`);
-    if (!Array.isArray(storeProducts) || storeProducts.length === 0) {
-      return products;
-    }
-
-    const storeBySlug = new Map(
-      storeProducts
-        .filter((product) => product?.slug)
-        .map((product) => [product.slug, product])
-    );
-
-    return products.map((product) => {
-      const storeProduct = storeBySlug.get(product.slug);
-      return storeProduct
-        ? {
-            ...product,
-            woo: storeProduct,
-          }
-        : product;
-    });
-  };
-
   const products = await fetchAllWP(
-    `/wp/v2/product?lang=${lang}&_embed&acf_format=standard`
+    `/wp/v2/product?lang=${lang}&_embed&acf_format=standard`,
+    { revalidate: CATALOGUE_REVALIDATE }
   );
   if (products.length > 0) return mergeStoreImages(products);
 
   const fallbackProducts = await fetchAllWP(
-    `/wp/v2/products?lang=${lang}&_embed&acf_format=standard`
+    `/wp/v2/products?lang=${lang}&_embed&acf_format=standard`,
+    { revalidate: CATALOGUE_REVALIDATE }
   );
   return fallbackProducts.length > 0
     ? mergeStoreImages(fallbackProducts)
     : [];
+}
+
+// Products of one category (and its sub-categories), for the category pages.
+// `lang` alone does not filter /wp/v2/product (it returns both languages), but
+// filtering by a language's own category id does. Returned trimmed to what the
+// category list reads, see lib/productList.js.
+export async function getProductsByCategory(categoryId, lang = DEFAULT_LANG) {
+  if (!categoryId) return [];
+
+  const fetchFrom = (endpoint) =>
+    fetchAllWP(
+      `/wp/v2/${endpoint}?lang=${lang}&product_cat=${categoryId}&_embed&acf_format=standard`,
+      { perPage: 100, revalidate: CATALOGUE_REVALIDATE }
+    );
+
+  let products = await fetchFrom("product");
+  if (products.length === 0) products = await fetchFrom("products");
+  if (products.length === 0) return [];
+
+  // Same order as the full-catalogue list had: newest first, and products
+  // published at the same moment by id (WP leaves that tie order undefined).
+  products = [...products].sort(
+    (a, b) =>
+      String(b?.date || "").localeCompare(String(a?.date || "")) ||
+      (a?.id || 0) - (b?.id || 0)
+  );
+
+  const ids = products.map((product) => product?.id).filter(Boolean);
+  const merged = await mergeStoreImages(
+    products,
+    ids.length > 0 && ids.length <= 100 ? { onlyIds: ids } : {}
+  );
+
+  return merged.map(trimProductForList);
 }
 
 // Lightweight fetch for the cart page's related-products slider — only the
@@ -461,12 +539,14 @@ export async function getProductCategories(lang = DEFAULT_LANG, options = {}) {
   const { includeChildren = false } = options;
   const parentQuery = includeChildren ? "" : "&parent=0";
   const categories = await fetchWP(
-    `/wp/v2/product_cat?lang=${lang}&per_page=100${parentQuery}&acf_format=standard`
+    `/wp/v2/product_cat?lang=${lang}&per_page=100${parentQuery}&acf_format=standard`,
+    { revalidate: CATALOGUE_REVALIDATE }
   );
   if (Array.isArray(categories)) return categories;
 
   const storeCategories = await fetchWP(
-    `/wc/store/v1/products/categories?per_page=100`
+    `/wc/store/v1/products/categories?per_page=100`,
+    { revalidate: CATALOGUE_REVALIDATE }
   );
   if (!Array.isArray(storeCategories)) return [];
 
@@ -559,7 +639,7 @@ export async function getProductBrands(lang = DEFAULT_LANG) {
   ];
 
   for (const endpoint of endpoints) {
-    const brands = await fetchWP(endpoint);
+    const brands = await fetchWP(endpoint, { revalidate: CATALOGUE_REVALIDATE });
     if (Array.isArray(brands)) return brands;
   }
 
