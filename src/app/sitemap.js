@@ -5,6 +5,7 @@
 import { fetchWP } from "@/lib/api";
 import { SUPPORTED_LANGS, DEFAULT_LANG, langHref } from "@/config";
 import { categoryProductCount } from "@/lib/seo";
+import { getProductLangFromLink } from "@/lib/productList";
 
 export const revalidate = 60;
 
@@ -36,7 +37,7 @@ async function fetchAllItems(endpoint, lang) {
   const items = [];
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const batch = await fetchWP(
-      `${endpoint}?per_page=${PER_PAGE}&page=${page}&lang=${lang}&_fields=slug,modified,date,meta`
+      `${endpoint}?per_page=${PER_PAGE}&page=${page}&lang=${lang}&_fields=slug,modified,date,meta,link`
     );
     // Past the last page WP returns an error object instead of an array.
     if (!Array.isArray(batch) || batch.length === 0) break;
@@ -90,6 +91,12 @@ export default async function sitemap() {
       const items = Array.isArray(results[i]) ? results[i] : [];
       for (const item of items) {
         if (type.skip?.has(item.slug)) continue;
+        // /wp/v2/product ignores `lang` and returns both languages: keep only
+        // this language's products.
+        if (type.endpoint === "/wp/v2/product") {
+          const itemLang = getProductLangFromLink(item.link, SUPPORTED_LANGS, DEFAULT_LANG);
+          if (itemLang && itemLang !== lang) continue;
+        }
         // Exclude pages explicitly set to noindex in Yoast Advanced Settings.
         // Checks raw per-page meta (not aggregated robots which includes global WP noindex).
         if (item.meta?.["_yoast_wpseo_meta-robots-noindex"] === "1") continue;

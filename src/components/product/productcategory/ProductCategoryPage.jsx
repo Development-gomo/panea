@@ -6,16 +6,17 @@ import ProductCategoryProductsSectionNoSsr from "./ProductCategoryProductsSectio
 import WebshopHighlightBanner from "@/components/product/webshop/HighlightBanner";
 import WebshopContactFormSection from "@/components/product/webshop/ContactFormSection";
 import {
-  getAllProducts,
   getMenu,
   getPageBySlug,
   getProductCategoryAcf,
   getProductCategoryBySlug,
   getProductBrands,
   getProductCategories,
+  getProductsByCategory,
   getTeamMembersByIds,
   getThemeOptions,
 } from "@/lib/api";
+import { getNonEmptyCategoryIds } from "@/lib/productList";
 import { DEFAULT_LANG } from "@/config";
 import { notFound } from "next/navigation";
 
@@ -89,11 +90,10 @@ export default async function ProductCategoryPage({
 }) {
   if (!categorySlug) notFound();
 
-  const [page, menu, themeOptions, products, categories, brands] = await Promise.all([
+  const [page, menu, themeOptions, categories, brands] = await Promise.all([
     getWebshopPage(lang),
     getMenu(lang),
     getThemeOptions(lang),
-    getAllProducts(lang),
     getProductCategories(lang, { includeChildren: true }),
     getProductBrands(lang),
   ]);
@@ -102,10 +102,21 @@ export default async function ProductCategoryPage({
 
   if (!activeCategory) notFound();
 
-  const categoryDetails = await getProductCategoryBySlug(categorySlug, lang);
-  const categoryAcf = await getProductCategoryAcf(
-    categoryDetails?.id || activeCategory.id
+  // Only this category's products (not the whole catalogue). The sidebar's
+  // "which categories have products" comes from the category counts.
+  const [products, categoryDetails] = await Promise.all([
+    getProductsByCategory(activeCategory.id, lang),
+    getProductCategoryBySlug(categorySlug, lang),
+  ]);
+  const nonEmptyCategoryIds = getNonEmptyCategoryIds(categories);
+  // The category REST responses already carry `acf`; the extra ACF endpoints
+  // (6 sequential calls, all 404 on this site) are only a fallback.
+  const hasTermAcf = [activeCategory?.acf, categoryDetails?.acf].some(
+    (acf) => acf && typeof acf === "object" && Object.keys(acf).length > 0
   );
+  const categoryAcf = hasTermAcf
+    ? {}
+    : await getProductCategoryAcf(categoryDetails?.id || activeCategory.id);
   const categoryWithAcf = {
     ...(categoryDetails || {}),
     ...activeCategory,
@@ -146,6 +157,7 @@ export default async function ProductCategoryPage({
         <div className="border-t border-[#D5CDC1] bg-[#F2EBE2]" />
         <ProductCategoryProductsSectionNoSsr
           products={products}
+          nonEmptyCategoryIds={nonEmptyCategoryIds}
           categories={categories}
           brands={brands}
           categorySlug={categorySlug}

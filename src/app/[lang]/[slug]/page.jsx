@@ -18,6 +18,7 @@ import {
   getAllPosts,
   getTeamMembersByIds,
   getProductBySlug,
+  getProductTranslationSlug,
   getRelatedProducts,
   getTestimonialsByIds,
   getMediaById,
@@ -47,10 +48,10 @@ import {
   rewriteBackendLinks,
 } from "@/lib/seo";
 import JsonLd from "@/components/seo/JsonLd";
-import { notFound } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { DEFAULT_LANG, SUPPORTED_LANGS, langHome } from "@/config";
+import { DEFAULT_LANG, SUPPORTED_LANGS, langHome, langHref } from "@/config";
 import CalendarIcon from "../../../../public/p-calender-icon.png";
 import TagIcon from "../../../../public/p-tag-icon.png";
 import TimeIcon from "../../../../public/p-time-icon.png";
@@ -1005,7 +1006,15 @@ export default async function SinglePage({ params }) {
   ]);
 
   const entry = data || businessArea || caseStudy || solution || product || post;
-  if (!entry) notFound();
+  if (!entry) {
+    // A product slug from the other language (/en/<sv-slug>, /<en-slug>):
+    // send it to the translation. No translation: 404.
+    const translatedSlug = isWebshopSlug
+      ? null
+      : await getProductTranslationSlug(slug, lang);
+    if (translatedSlug) permanentRedirect(langHref(`/${translatedSlug}`, lang));
+    notFound();
+  }
 
   const isBusinessArea = !data && !!businessArea;
   const isCaseStudy = !data && !businessArea && !!caseStudy;

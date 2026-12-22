@@ -4,7 +4,6 @@ import { ProductPage } from "@/components/product";
 import { resolveParams } from "@/lib/params";
 import {
   getProductBySlug,
-  getProductSlugs,
   getMenu,
   getRelatedProducts,
   getTeamMembersByIds,
@@ -13,7 +12,7 @@ import {
 } from "@/lib/api";
 import { buildMetadataFromYoast } from "@/lib/seo";
 import { notFound } from "next/navigation";
-import { DEFAULT_LANG, SUPPORTED_LANGS } from "@/config";
+import { DEFAULT_LANG } from "@/config";
 
 export const revalidate = 3600;
 
@@ -64,17 +63,11 @@ function collectProductTeamMemberIds(product) {
     .filter(Boolean);
 }
 
+// /product/:slug and /en/product/:slug are redirected to /:slug (next.config),
+// and the product list isn't filtered by language, so prerendering this route
+// built hundreds of pages nobody reaches. They render on demand instead.
 export async function generateStaticParams() {
-  const results = await Promise.all(
-    SUPPORTED_LANGS.map((lang) => getProductSlugs(lang))
-  );
-
-  return SUPPORTED_LANGS.flatMap((lang, i) =>
-    (Array.isArray(results[i]) ? results[i] : []).map((product) => ({
-      lang,
-      slug: product.slug,
-    }))
-  );
+  return [];
 }
 
 export default async function ProductSinglePage({ params }) {
