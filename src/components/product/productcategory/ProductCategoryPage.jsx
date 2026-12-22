@@ -109,9 +109,14 @@ export default async function ProductCategoryPage({
     getProductCategoryBySlug(categorySlug, lang),
   ]);
   const nonEmptyCategoryIds = getNonEmptyCategoryIds(categories);
-  const categoryAcf = await getProductCategoryAcf(
-    categoryDetails?.id || activeCategory.id
+  // The category REST responses already carry `acf`; the extra ACF endpoints
+  // (6 sequential calls, all 404 on this site) are only a fallback.
+  const hasTermAcf = [activeCategory?.acf, categoryDetails?.acf].some(
+    (acf) => acf && typeof acf === "object" && Object.keys(acf).length > 0
   );
+  const categoryAcf = hasTermAcf
+    ? {}
+    : await getProductCategoryAcf(categoryDetails?.id || activeCategory.id);
   const categoryWithAcf = {
     ...(categoryDetails || {}),
     ...activeCategory,

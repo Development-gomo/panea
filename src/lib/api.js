@@ -67,8 +67,16 @@ const _fetchWP = cache(async function _fetchWP(
       }
 
       // 4xx: callers rely on WP's error body (e.g. rest_no_route) to fall
-      // through to another endpoint, so return it, but never cache it.
-      if (res.status < 500) return data;
+      // through to another endpoint, so return it. Only "not found" style
+      // answers (400, 404, 410: unknown route, page past the end) are cached,
+      // so they aren't refetched on every request; 408, 429 and all other
+      // statuses are never cached.
+      if (res.status < 500) {
+        if (useMemoryCache && [400, 404, 410].includes(res.status)) {
+          memoryCache.set(url, { data, time: Date.now() });
+        }
+        return data;
+      }
       // 5xx: treat like a transient failure and retry.
     } catch {
       // timeout, network error or non-JSON body: retry
@@ -184,10 +192,16 @@ export async function getPostBySlug(slug, lang = DEFAULT_LANG) {
 export async function getProductBySlug(slug, lang = DEFAULT_LANG) {
   if (!slug) return null;
 
+  // The "products" endpoint is only a fallback for sites without "product".
+  let productEndpointExists = false;
+
   const getProductFromEndpoint = async (endpoint) => {
     const entries = await fetchWP(
       `/wp/v2/${endpoint}?slug=${encodeURIComponent(slug)}&lang=${lang}&_embed&acf_format=standard`
     );
+    if (endpoint === "product" && Array.isArray(entries)) {
+      productEndpointExists = true;
+    }
 
     if (!Array.isArray(entries) || entries.length === 0) {
       return null;
@@ -206,7 +220,7 @@ export async function getProductBySlug(slug, lang = DEFAULT_LANG) {
 
   const product = (
     (await getProductFromEndpoint("product")) ||
-    (await getProductFromEndpoint("products"))
+    (productEndpointExists ? null : await getProductFromEndpoint("products"))
   );
 
   if (!product) return null;
@@ -529,9 +543,12 @@ async function fetchPagesParallel(endpoint, { perPage = 100, revalidate } = {}) 
   items.push(...first);
   if (first.length < perPage) return items;
 
-  for (let start = 2; start <= 100; start += WEBSHOP_CONCURRENCY) {
+  // First wave: pages 2 and 3 (up to 300 products, so no request past the
+  // end for the current catalogue); later waves use the full concurrency.
+  let waveSize = 2;
+  for (let start = 2; start <= 100; start += waveSize, waveSize = WEBSHOP_CONCURRENCY) {
     const pages = await Promise.all(
-      Array.from({ length: WEBSHOP_CONCURRENCY }, (_, i) => getPage(start + i))
+      Array.from({ length: waveSize }, (_, i) => getPage(start + i))
     );
     for (const pageItems of pages) {
       if (pageItems === null || pageItems === undefined) fail();
@@ -710,6 +727,7 @@ export async function getRecentProducts(lang = DEFAULT_LANG, limit = 6) {
     `/wp/v2/product?lang=${lang}&per_page=${limit}&orderby=date&order=desc&_embed&acf_format=standard`
   );
   if (Array.isArray(products) && products.length > 0) return products;
+  if (Array.isArray(products)) return []; // "product" exists, just empty
 
   const fallbackProducts = await fetchWP(
     `/wp/v2/products?lang=${lang}&per_page=${limit}&orderby=date&order=desc&_embed&acf_format=standard`
@@ -896,8 +914,9 @@ export async function getRelatedProducts(product, lang = DEFAULT_LANG, limit = 8
       `/wp/v2/${endpoint}?lang=${lang}&per_page=${limit + 1}&exclude=${product.id}&_embed&acf_format=standard${categoryQuery}`
     );
 
-    if (Array.isArray(related) && related.length > 0) {
-      return related.slice(0, limit);
+    if (Array.isArray(related)) {
+      if (related.length > 0) return related.slice(0, limit);
+      break; // the "product" endpoint exists: don't try the "products" fallback
     }
   }
 
