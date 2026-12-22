@@ -1319,3 +1319,115 @@ export async function submitCf7Direct(formId, schemaHidden, values) {
 
   return json;
 }
+
+// ---- Translated image alt text for non-default-language product pages -------
+// WordPress returns a product's featured/gallery image ids as the attachments of
+// the default language, so their alt text (and the Yoast JSON-LD image caption)
+// is in the wrong language on other-language pages. `/wp/v2/media` with `lang`
+// and `include` returns the translated copy of each attachment.
+const PRODUCT_ALT_LOOKUP_TIMEOUT_MS = 5000;
+
+/**
+ * Returns a copy of `product` whose image alt text (featured media, store
+ * images) and Yoast JSON-LD image caption are in `lang`: the translated media's
+ * alt_text, matched by exact image URL, else the product's own title. Never the
+ * default-language alt. The input product is not modified. The lookup is
+ * limited to PRODUCT_ALT_LOOKUP_TIMEOUT_MS; on timeout or failure every alt
+ * is the product title (nothing is cached for the fallback).
+ */
+export async function localizeProductImageAlts(product, lang = DEFAULT_LANG) {
+  if (!product || typeof product !== "object" || lang === DEFAULT_LANG) {
+    return product;
+  }
+
+  const { stripHtml } = await import("@/lib/htmlText");
+  const title = stripHtml(product.title?.rendered ?? product.title);
+
+  const embeddedMedia = Array.isArray(product._embedded?.["wp:featuredmedia"])
+    ? product._embedded["wp:featuredmedia"]
+    : [];
+  const storeImages = Array.isArray(product.woo?.images) ? product.woo.images : [];
+
+  const ids = [
+    ...new Set(
+      [product.featured_media, ...storeImages.map((image) => image?.id)]
+        .map(Number)
+        .filter((id) => Number.isInteger(id) && id > 0)
+    ),
+  ].slice(0, 100);
+
+  let translated = [];
+  if (ids.length > 0) {
+    let timer;
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(null), PRODUCT_ALT_LOOKUP_TIMEOUT_MS);
+    });
+    const lookup = fetchWP(
+      `/wp/v2/media?lang=${lang}&per_page=100&include=${ids.join(",")}&_fields=id,alt_text,source_url`,
+      { revalidate: CATALOGUE_REVALIDATE }
+    ).catch(() => null);
+    const result = await Promise.race([lookup, timeout]);
+    clearTimeout(timer);
+    if (Array.isArray(result)) translated = result;
+  }
+
+  const altByUrl = new Map();
+  translated.forEach((media) => {
+    const alt = typeof media?.alt_text === "string" ? media.alt_text.trim() : "";
+    if (media?.source_url && alt) altByUrl.set(media.source_url, alt);
+  });
+  const altFor = (url) => (url && altByUrl.get(url)) || title;
+
+  const localized = { ...product };
+
+  if (embeddedMedia.length > 0) {
+    localized._embedded = {
+      ...product._embedded,
+      "wp:featuredmedia": embeddedMedia.map((media) =>
+        media && typeof media === "object"
+          ? { ...media, alt_text: altFor(media.source_url) }
+          : media
+      ),
+    };
+  }
+
+  if (storeImages.length > 0) {
+    localized.woo = {
+      ...product.woo,
+      images: storeImages.map((image) =>
+        image && typeof image === "object"
+          ? { ...image, alt: altFor(image.src) }
+          : image
+      ),
+    };
+  }
+
+  const graph = product.yoast_head_json?.schema?.["@graph"];
+  if (Array.isArray(graph)) {
+    const knownUrls = new Set(
+      [
+        ...embeddedMedia.map((media) => media?.source_url),
+        ...storeImages.map((image) => image?.src),
+      ].filter(Boolean)
+    );
+    const isProductImage = (node) =>
+      [node?.contentUrl, node?.url].some((url) => knownUrls.has(url)) ||
+      String(node?.["@id"] || "").endsWith("#primaryimage");
+
+    localized.yoast_head_json = {
+      ...product.yoast_head_json,
+      schema: {
+        ...product.yoast_head_json.schema,
+        "@graph": graph.map((node) =>
+          [node?.["@type"]].flat().includes("ImageObject") &&
+          node.caption &&
+          isProductImage(node)
+            ? { ...node, caption: altFor(node.contentUrl || node.url) }
+            : node
+        ),
+      },
+    };
+  }
+
+  return localized;
+}

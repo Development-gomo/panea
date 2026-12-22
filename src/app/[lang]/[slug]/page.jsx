@@ -23,6 +23,7 @@ import {
   getTestimonialsByIds,
   getMediaById,
   getAltLangUrl,
+  localizeProductImageAlts,
 } from "@/lib/api";
 import { decodeHtml, stripHtml } from "@/lib/htmlText";
 import { resolveParams } from "@/lib/params";
@@ -1066,6 +1067,7 @@ export default async function SinglePage({ params }) {
     prefetchedProductTeamMembers,
     schemaBrands,
     schemaCategories,
+    localizedProduct,
   ] =
     isProduct
       ? await Promise.all([
@@ -1078,8 +1080,10 @@ export default async function SinglePage({ params }) {
             : [],
           getProductBrands(lang),
           getProductCategories(lang, { includeChildren: true }),
+          // English pages: image alt text and JSON-LD image caption in English
+          lang === "en" ? localizeProductImageAlts(product, lang) : product,
         ])
-      : [[], [], [], [], []];
+      : [[], [], [], [], [], null];
   const postFeaturedImage = isPost && post?.featured_media
     ? await getMediaById(post.featured_media)
     : null;
@@ -1102,7 +1106,7 @@ export default async function SinglePage({ params }) {
 
   return (
     <>
-      <JsonLd data={buildSchemaFromYoast(entry, { path: pagePath })} />
+      <JsonLd data={buildSchemaFromYoast(isProduct ? localizedProduct : entry, { path: pagePath })} />
       {isProduct && (
         <JsonLd
           data={buildProductSchema(product, {
@@ -1126,7 +1130,7 @@ export default async function SinglePage({ params }) {
       <main>
         {isProduct ? (
           <ProductPage
-            product={product}
+            product={localizedProduct}
             lang={lang}
             relatedProducts={relatedProducts}
             prefetchedTestimonials={prefetchedTestimonials}
