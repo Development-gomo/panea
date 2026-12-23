@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import { DEFAULT_LANG } from "@/config";
 import { getAllBusinessAreas, getCaseStudies, getRecentCaseStudies, getAllPosts, getAllTeam, getThemeOptions } from "@/lib/api";
+import { localizeMediaAlts } from "@/lib/mediaAltServer";
 
 const Hero = dynamic(() => import("../sections/home/HomeHero"));
 const HomeCounter = dynamic(() => import("../sections/home/HomeCounter"));
@@ -40,14 +41,18 @@ async function prefetchSectionData(sections, lang) {
     if (block.acf_fc_layout === "clients_slider_section") needs.clients = true;
   }
 
+  // English pages: swap the embedded (Swedish) image alts for the English ones.
+  const withEnglishAlts = (request) =>
+    request.then((items) => localizeMediaAlts(items, lang));
+
   const [businessAreas, cases, posts, team, themeOpts] = await Promise.all([
-    needs.businessAreas ? getAllBusinessAreas(lang) : null,
+    needs.businessAreas ? withEnglishAlts(getAllBusinessAreas(lang)) : null,
     needs.cases
-      ? needs.caseListing
-        ? getCaseStudies(lang)
-        : getRecentCaseStudies(lang)
+      ? withEnglishAlts(
+          needs.caseListing ? getCaseStudies(lang) : getRecentCaseStudies(lang)
+        )
       : null,
-    needs.posts ? getAllPosts(lang) : null,
+    needs.posts ? withEnglishAlts(getAllPosts(lang)) : null,
     needs.team ? getAllTeam(lang) : null,
     needs.clients ? getThemeOptions(lang) : null,
   ]);

@@ -8,6 +8,7 @@ import PExplore from "../../../../public/p-explore.svg";
 import PExploreHover from "../../../../public/p-explore-hover.svg";
 import { DEFAULT_LANG, langHref } from "@/config";
 import { decodeHtml, stripHtml } from "@/lib/htmlText";
+import { getFeaturedMediaAlt, pickAlt } from "@/lib/mediaAlt";
 
 const CASES_PER_PAGE = 12;
 
@@ -314,7 +315,7 @@ export default function CaseStudyArchiveCases({
                   {image ? (
                     <Image
                       src={image}
-                      alt={titleText}
+                      alt={pickAlt(getFeaturedMediaAlt(caseStudy), titleText)}
                       fill
                       sizes="(max-width: 767px) calc(100vw - 48px), 416px"
                       className="object-cover transition-transform duration-500 group-hover:scale-105"

@@ -5,6 +5,7 @@ import { motion } from "framer-motion";
 
 import QuoteImage from "../../../../public/quote-image.svg";
 import { decodeHtml, stripHtml } from "@/lib/htmlText";
+import { getFeaturedMediaAlt, pickAlt } from "@/lib/mediaAlt";
 
 function postId(item) {
   return typeof item === "object" ? item?.ID || item?.id : item;
@@ -106,7 +107,10 @@ export default function CaseStudyTestimonialSlider({
             {image ? (
               <Image
                 src={image}
-                alt={titleText || "Testimonial author"}
+                alt={pickAlt(
+                  getFeaturedMediaAlt(testimonial),
+                  titleText || "Testimonial author"
+                )}
                 fill
                 sizes="(max-width: 767px) calc(100vw - 48px), (max-width: 1279px) 38vw, 460px"
                 className="object-cover"

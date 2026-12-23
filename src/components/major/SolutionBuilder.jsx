@@ -12,6 +12,7 @@ import {
   pickSliderCases,
 } from "@/lib/caseStudySelection";
 import { decodeHtml, stripHtml } from "@/lib/htmlText";
+import { localizeMediaAlts } from "@/lib/mediaAltServer";
 
 const SolutionHero = dynamic(() => import("../sections/solution/Hero"));
 const SolutionFAQ = dynamic(() => import("../sections/solution/FAQ"));
@@ -165,6 +166,9 @@ export default async function SolutionBuilder({
   const testimonialIds = collectTestimonialIds(sections);
   const teamMemberIds = collectTeamMemberIds(sections);
   const selectedCaseStudyIds = collectSelectedCaseStudyIds(sections);
+  // English pages: swap the embedded (Swedish) image alts for the English ones.
+  const withEnglishAlts = (request) =>
+    request.then((items) => localizeMediaAlts(items, lang));
   const [
     prefetchedCases,
     selectedCases,
@@ -172,12 +176,14 @@ export default async function SolutionBuilder({
     prefetchedTestimonials,
     prefetchedTeamMembers,
   ] = await Promise.all([
-    needsCases ? getRecentCaseStudies(lang) : null,
+    needsCases ? withEnglishAlts(getRecentCaseStudies(lang)) : null,
     selectedCaseStudyIds.length
-      ? getCaseStudiesByIds(selectedCaseStudyIds, lang)
+      ? withEnglishAlts(getCaseStudiesByIds(selectedCaseStudyIds, lang))
       : null,
-    needsBusinessAreas ? getAllBusinessAreas(lang) : null,
-    testimonialIds.length ? getTestimonialsByIds(testimonialIds, lang) : null,
+    needsBusinessAreas ? withEnglishAlts(getAllBusinessAreas(lang)) : null,
+    testimonialIds.length
+      ? withEnglishAlts(getTestimonialsByIds(testimonialIds, lang))
+      : null,
     teamMemberIds.length ? getTeamMembersByIds(teamMemberIds, lang) : null,
   ]);
   const selectedBusinessAreas = getSelectedBusinessAreas(
@@ -204,7 +210,7 @@ export default async function SolutionBuilder({
     selectedSolutionAreaBusiness.length === 0;
 
   const fallbackBusinessAreas = shouldFetchBusinessAreaFallback
-    ? await getAllBusinessAreas("all")
+    ? await withEnglishAlts(getAllBusinessAreas("all"))
     : [];
 
   const fallbackSolutionAreaBusiness = buildSolutionAreaBusinessItems(

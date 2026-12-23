@@ -11,6 +11,7 @@ import ArrowSvgB from "../../../../public/right-arrow-black.png";
 import CheckSvg from "../../../../public/check.svg";
 
 import { DEFAULT_LANG, langHref } from "@/config";
+import { getFeaturedMediaAlt, pickAlt } from "@/lib/mediaAlt";
 
 export default function CaseStudyListing({
   data,
@@ -131,7 +132,7 @@ export default function CaseStudyListing({
                       <Image
                         src={img}
                         fill
-                        alt={title}
+                        alt={pickAlt(getFeaturedMediaAlt(item), title)}
                         className="object-cover h-195"
                       />
                     )}

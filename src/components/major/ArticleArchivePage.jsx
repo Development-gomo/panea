@@ -12,6 +12,7 @@ import {
   getPostCategories,
   getThemeOptions,
 } from "@/lib/api";
+import { localizeMediaAlts } from "@/lib/mediaAltServer";
 import { notFound } from "next/navigation";
 
 export const ARTICLE_ARCHIVE_SLUGS = {
@@ -63,7 +64,8 @@ export default async function ArticleArchivePage({ lang = DEFAULT_LANG }) {
     getArticleArchivePage(lang),
     getMenu(lang),
     getThemeOptions(lang),
-    getArticleArchivePosts(lang),
+    // English pages: swap the embedded (Swedish) image alts for the English ones.
+    getArticleArchivePosts(lang).then((items) => localizeMediaAlts(items, lang)),
     getPostCategories(lang),
   ]);
 

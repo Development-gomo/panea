@@ -14,6 +14,7 @@ import {
   getTranslationBySlug,
   getThemeOptions,
 } from "@/lib/api";
+import { applyMediaAltMap, fetchMediaAltMap } from "@/lib/mediaAltServer";
 import { notFound } from "next/navigation";
 
 export const CASES_PAGE_SLUG = "cases";
@@ -116,21 +117,28 @@ function findLayoutBlock(value, layoutName) {
 export default async function CaseStudiesArchivePage({
   lang = DEFAULT_LANG,
 }) {
-  const [page, menu, themeOptions, caseStudies, caseStudyTypes] =
+  // English pages: one lookup of the English image alts for all cases (the
+  // per-category lists below are subsets of it), run alongside the other requests.
+  const [page, menu, themeOptions, caseStudiesWithAlts, caseStudyTypes] =
     await Promise.all([
     getCaseStudiesArchivePage(lang),
     getMenu(lang),
     getThemeOptions(lang),
-    getCaseStudies(lang),
+    getCaseStudies(lang).then(async (items) => {
+      const altMap = await fetchMediaAltMap([items], lang);
+      return { items: applyMediaAltMap(items, altMap), altMap };
+    }),
     getCaseStudyTypes(lang),
   ]);
+  const caseStudies = caseStudiesWithAlts.items;
+  const caseAltMap = caseStudiesWithAlts.altMap;
 
   if (!page) notFound();
 
   const categoryCaseEntries = await Promise.all(
     (caseStudyTypes || []).map(async (category) => [
       String(category.id),
-      await getCaseStudiesByType(category.id, lang),
+      applyMediaAltMap(await getCaseStudiesByType(category.id, lang), caseAltMap),
     ])
   );
   const casesByType = Object.fromEntries(categoryCaseEntries);

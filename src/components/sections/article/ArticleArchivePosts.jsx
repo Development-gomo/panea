@@ -8,6 +8,7 @@ import PExplore from "../../../../public/p-explore.svg";
 import PExploreHover from "../../../../public/p-explore-hover.svg";
 import { DEFAULT_LANG } from "@/config";
 import { decodeHtml, stripHtml } from "@/lib/htmlText";
+import { getFeaturedMediaAlt, pickAlt } from "@/lib/mediaAlt";
 
 const POSTS_PER_PAGE = 12;
 
@@ -238,7 +239,7 @@ export default function ArticleArchivePosts({
                   {image ? (
                     <Image
                       src={image}
-                      alt={title}
+                      alt={pickAlt(getFeaturedMediaAlt(post), title)}
                       fill
                       sizes="(max-width: 639px) calc(100vw - 48px), (max-width: 1023px) 50vw, 442px"
                       className="object-cover transition-transform duration-500 group-hover:scale-105"
