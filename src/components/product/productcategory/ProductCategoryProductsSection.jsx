@@ -6,6 +6,7 @@ import Link from "next/link";
 import { DEFAULT_LANG, langHref } from "@/config";
 import DownArrow from "../../../../public/down-arrow.svg";
 import { stripHtmlWs as stripHtml } from "@/lib/htmlText";
+import { moveOtherCategoryLast, sortProductsByBrand } from "@/lib/productList";
 
 const PRODUCTS_PER_PAGE = 12;
 const QUOTE_CART_STORAGE_KEY = "panea_quote_cart";
@@ -454,7 +455,7 @@ export default function ProductCategoryProductsSection({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [brandOpen]);
 
-  const parentCategories = useMemo(() => {
+  const filteredParentCategories = useMemo(() => {
     const topLevel = categories.filter(
       (category) => !getCategoryParentId(category)
     );
@@ -480,6 +481,10 @@ export default function ProductCategoryProductsSection({
         category.slug === categorySlug
     );
   }, [categories, products, nonEmptyCategoryIds, categorySlug]);
+  const parentCategories = useMemo(
+    () => moveOtherCategoryLast(filteredParentCategories),
+    [filteredParentCategories]
+  );
   const activeCategory = categories.find(
     (category) => category.slug === categorySlug
   );
@@ -490,8 +495,15 @@ export default function ProductCategoryProductsSection({
     : null;
   const activeParentId = activeParentCategory?.id;
 
+  // A–Ö by brand, then product name, over ALL products (before filtering and
+  // pagination).
+  const sortedProducts = useMemo(
+    () => sortProductsByBrand(products, brands, lang, getProductBrandKeys),
+    [products, brands, lang]
+  );
+
   const filteredProducts = useMemo(() => {
-    let nextProducts = products;
+    let nextProducts = sortedProducts;
 
     if (activeCategory) {
       nextProducts = nextProducts.filter((product) =>
@@ -507,7 +519,7 @@ export default function ProductCategoryProductsSection({
     }
 
     return nextProducts;
-  }, [activeCategory, products, selectedBrands]);
+  }, [activeCategory, sortedProducts, selectedBrands]);
 
   const totalPages = Math.max(
     1,
@@ -545,10 +557,10 @@ export default function ProductCategoryProductsSection({
           <aside className="self-start overflow-hidden rounded-[4px] border border-[#D5CDC1] bg-[#F2EBE2]">
             <Link
               href={langHref("/webshop", lang)}
-              className={`flex min-h-[62px] w-full cursor-pointer items-center border-b border-[#D5CDC1] px-6 text-left text-[16px] font-normal transition ${
+              className={`flex min-h-[62px] w-full cursor-pointer items-center border-b border-[#D5CDC1] px-6 text-left text-[16px] transition ${
                 !activeCategory
-                  ? "text-[#1E2E31]"
-                  : "text-[#1E2E31] hover:bg-white/55"
+                  ? "font-semibold text-[#1E2E31]"
+                  : "font-normal text-[#1E2E31] hover:bg-white/55"
               }`}
             >
               {lang === "sv" ? "Alla kategorier" : "All categories"}
@@ -563,7 +575,7 @@ export default function ProductCategoryProductsSection({
                     href={getCategoryHref(category, lang)}
                     className={`flex min-h-[62px] w-full cursor-pointer items-center border-b border-[#D5CDC1] px-6 text-left text-[14px] leading-[1.35] transition last:border-b-0 ${
                       isActiveParent
-                        ? "text-[#1E2E31]"
+                        ? "font-semibold text-[#1E2E31]"
                         : "text-[#1E2E31]/80 hover:bg-white/55 hover:text-[#1E2E31]"
                     }`}
                   >
