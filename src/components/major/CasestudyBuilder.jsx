@@ -2,6 +2,7 @@
 
 import { DEFAULT_LANG } from "@/config";
 import { getRecentCaseStudies, getTestimonialsByIds } from "@/lib/api";
+import { localizeMediaAlts } from "@/lib/mediaAltServer";
 import CaseHero from "../sections/case-study/CaseHero";
 import AboutTheProject from "../sections/case-study/AboutTheProject";
 import ProjectSteps from "../sections/case-study/ProjectSteps";
@@ -58,9 +59,14 @@ export default async function CaseStudyBuilder({
     (block) => block?.acf_fc_layout === "case_study_section"
   );
   const testimonialIds = collectTestimonialIds(sections);
+  // English pages: swap the embedded (Swedish) image alts for the English ones.
+  const withEnglishAlts = (request) =>
+    request.then((items) => localizeMediaAlts(items, lang));
   const [prefetchedCases, prefetchedTestimonials] = await Promise.all([
-    needsCases ? getRecentCaseStudies(lang) : [],
-    testimonialIds.length ? getTestimonialsByIds(testimonialIds, lang) : [],
+    needsCases ? withEnglishAlts(getRecentCaseStudies(lang)) : [],
+    testimonialIds.length
+      ? withEnglishAlts(getTestimonialsByIds(testimonialIds, lang))
+      : [],
   ]);
   const galleryIndex = sections.findIndex(
     (block) => block?.acf_fc_layout === "project_gallery"

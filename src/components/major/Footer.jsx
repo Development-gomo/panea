@@ -5,11 +5,41 @@ import { getThemeOptions } from "@/lib/api";
 import { DEFAULT_LANG } from "@/config";
 import ContactForm from "@/components/sections/contact-form/ContactForm";
 import { stripHtmlWs as stripHtml } from "@/lib/htmlText";
+import { pickAlt } from "@/lib/mediaAlt";
 
 const FOOTER_FORM_IDS = {
   sv: 2453,
   en: 2454,
 };
+
+const LOGO_ALT_FALLBACKS = {
+  sv: "Panea logotyp",
+  en: "Panea logo",
+};
+
+const ISO_ALT_FALLBACKS = {
+  sv: "ISO-certifiering",
+  en: "ISO certification",
+};
+
+const SOCIAL_LABEL_PREFIX = {
+  sv: "Panea på",
+  en: "Panea on",
+};
+
+const SOCIAL_PLATFORMS = [
+  { match: "instagram", name: "Instagram" },
+  { match: "facebook", name: "Facebook" },
+  { match: "linkedin", name: "LinkedIn" },
+];
+
+// "Panea på Instagram" / "Panea on Instagram", from the link's host name.
+function getSocialLabel(url, lang) {
+  const prefix = SOCIAL_LABEL_PREFIX[lang] || SOCIAL_LABEL_PREFIX.en;
+  const href = typeof url === "string" ? url.toLowerCase() : "";
+  const platform = SOCIAL_PLATFORMS.find(({ match }) => href.includes(match));
+  return platform ? `${prefix} ${platform.name}` : undefined;
+}
 
 function extractLinksFromHtml(html) {
   if (!html) return [];
@@ -77,7 +107,10 @@ export default async function Footer({ lang = DEFAULT_LANG }) {
           {footerLogo && (
             <img
               src={footerLogo.url}
-              alt="Footer Logo"
+              alt={pickAlt(
+                footerLogo.alt,
+                LOGO_ALT_FALLBACKS[lang] || LOGO_ALT_FALLBACKS.en
+              )}
               className="w-full h-auto object-contain opacity-90"
             />
           )}
@@ -211,14 +244,22 @@ export default async function Footer({ lang = DEFAULT_LANG }) {
 
               <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-8 mt-8">
                 <div className="flex items-center gap-5">
-                  {footer_column_5?.iso_logos?.map((item, index) => (
-                    <img
-                      key={index}
-                      src={item.logo}
-                      alt=""
-                      className="h-20 w-auto object-contain"
-                    />
-                  ))}
+                  {footer_column_5?.iso_logos?.map((item, index) => {
+                    // ACF may return a URL string (today) or an image object.
+                    const logo = item?.logo;
+                    const isImageObject = logo && typeof logo === "object";
+                    return (
+                      <img
+                        key={index}
+                        src={isImageObject ? logo.url : logo}
+                        alt={pickAlt(
+                          isImageObject ? logo.alt : "",
+                          ISO_ALT_FALLBACKS[lang] || ISO_ALT_FALLBACKS.en
+                        )}
+                        className="h-20 w-auto object-contain"
+                      />
+                    );
+                  })}
                 </div>
 
                 <div className="flex items-center gap-3">
@@ -228,6 +269,7 @@ export default async function Footer({ lang = DEFAULT_LANG }) {
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
+                      aria-label={getSocialLabel(item.url, lang)}
                     >
                       <img
                         src={item.media_logo}

@@ -10,6 +10,7 @@ import QuoteImage from "../../../../public/quote-image.svg";
 import "swiper/css";
 import "swiper/css/pagination";
 import { decodeHtml, stripHtml } from "@/lib/htmlText";
+import { getFeaturedMediaAlt, pickAlt } from "@/lib/mediaAlt";
 
 function selectedPosts(value) {
   if (!value) return [];
@@ -136,7 +137,10 @@ export default function SolutionTestimonialSlider({ data, prefetchedTestimonials
                     {image ? (
                       <Image
                         src={image}
-                        alt={titleText || "Testimonial author"}
+                        alt={pickAlt(
+                          getFeaturedMediaAlt(item),
+                          titleText || "Testimonial author"
+                        )}
                         fill
                         sizes="(max-width: 767px) calc(100vw - 48px), 430px"
                         className="object-cover"

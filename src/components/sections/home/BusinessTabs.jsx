@@ -12,6 +12,7 @@ import PExplore from "../../../../public/p-explore.svg";
 import PExploreHover from "../../../../public/p-explore-hover.svg";
 import LogoWhite from "../../../../public/logowhite.png";
 import { decodeHtml } from "@/lib/htmlText";
+import { getFeaturedMediaAlt, pickAlt } from "@/lib/mediaAlt";
 
 const AUTO_ROTATE_DELAY = 5000;
 const CTA_LABELS = {
@@ -269,7 +270,10 @@ export default function BusinessTabs({
               <Image
                 key={activeImage}
                 src={activeImage}
-                alt={activeItem.image?.alt || activeItem.title || ""}
+                alt={pickAlt(
+                  activeItem.image?.alt || getFeaturedMediaAlt(activeItem),
+                  activeItem.title
+                )}
                 fill
                 sizes="(max-width: 768px) 100vw, 50vw"
                 className="object-cover transition-opacity duration-500"

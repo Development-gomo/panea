@@ -16,6 +16,7 @@ import {
 } from "@/lib/caseStudySelection";
 
 import { decodeHtml, stripHtml } from "@/lib/htmlText";
+import { localizeMediaAlts } from "@/lib/mediaAltServer";
 
 const BusinessAreaHero = dynamic(() =>
   import("../sections/business-area/Hero")
@@ -634,6 +635,10 @@ export default async function BusinessAreaBuilder({
      FETCH DATA
   ======================================================= */
 
+  // English pages: swap the embedded (Swedish) image alts for the English ones.
+  const withEnglishAlts = (request) =>
+    request.then((items) => localizeMediaAlts(items, lang));
+
   const [
     currentLanguageSolutions,
     prefetchedCases,
@@ -646,22 +651,28 @@ export default async function BusinessAreaBuilder({
       : [],
 
     needsCases
-      ? getRecentCaseStudies(
-          lang
+      ? withEnglishAlts(
+          getRecentCaseStudies(
+            lang
+          )
         )
       : null,
 
     selectedCaseStudyIds.length
-      ? getCaseStudiesByIds(
-          selectedCaseStudyIds,
-          lang
+      ? withEnglishAlts(
+          getCaseStudiesByIds(
+            selectedCaseStudyIds,
+            lang
+          )
         )
       : null,
 
     testimonialIds.length
-      ? getTestimonialsByIds(
-          testimonialIds,
-          lang
+      ? withEnglishAlts(
+          getTestimonialsByIds(
+            testimonialIds,
+            lang
+          )
         )
       : null,
 

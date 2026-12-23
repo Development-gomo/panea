@@ -13,6 +13,7 @@ import useSliderSideOffset from "@/lib/useSliderSideOffset";
 import "swiper/css";
 import "swiper/css/pagination";
 import { decodeHtml, stripHtml } from "@/lib/htmlText";
+import { getFeaturedMediaAlt, pickAlt } from "@/lib/mediaAlt";
 
 const READ_CASE_LABELS = {
   en: "Read case",
@@ -92,7 +93,7 @@ function CaseCard({ item, lang, readCaseLabel }) {
       {image ? (
         <Image
           src={image}
-          alt={title}
+          alt={pickAlt(getFeaturedMediaAlt(item), title)}
           fill
           unoptimized
           sizes="(max-width: 767px) calc(100vw - 48px), 440px"

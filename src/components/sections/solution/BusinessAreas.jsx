@@ -10,6 +10,7 @@ import PExplore from "../../../../public/p-explore.svg";
 import PExploreHover from "../../../../public/p-explore-hover.svg";
 import LogoWhite from "../../../../public/logowhite.png";
 import { decodeHtml, stripHtml } from "@/lib/htmlText";
+import { getFeaturedMediaAlt, pickAlt } from "@/lib/mediaAlt";
 
 const AUTO_ROTATE_DELAY = 5000;
 
@@ -270,7 +271,7 @@ export default function SolutionBusinessAreas({
               <Image
                 key={activeImage}
                 src={activeImage}
-                alt={activeTitle}
+                alt={pickAlt(getFeaturedMediaAlt(activeItem), activeTitle)}
                 fill
                 sizes="(max-width: 768px) 100vw, 50vw"
                 className="object-cover transition-opacity duration-500"

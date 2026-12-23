@@ -17,6 +17,7 @@ import {
   collectSelectedCaseStudyIds,
   pickSliderCases,
 } from "@/lib/caseStudySelection";
+import { localizeMediaAlts } from "@/lib/mediaAltServer";
 
 const GenericHero = dynamic(() => import("../sections/generic/Hero"));
 const GenericCounterSection = dynamic(() =>
@@ -129,6 +130,9 @@ export default async function GenericPageBuilder({
   const teamMemberIds = collectTeamMemberIds(sectionItems);
   const testimonialIds = collectTestimonialIds(sectionItems);
   const selectedCaseStudyIds = collectSelectedCaseStudyIds(sectionItems);
+  // English pages: swap the embedded (Swedish) image alts for the English ones.
+  const withEnglishAlts = (request) =>
+    request.then((items) => localizeMediaAlts(items, lang));
   const [
     prefetchedCases,
     selectedCases,
@@ -142,18 +146,18 @@ export default async function GenericPageBuilder({
     prefetchedVacancies,
     themeOptions,
   ] = await Promise.all([
-    needsCases ? getRecentCaseStudies(lang) : null,
+    needsCases ? withEnglishAlts(getRecentCaseStudies(lang)) : null,
     selectedCaseStudyIds.length
-      ? getCaseStudiesByIds(selectedCaseStudyIds, lang)
+      ? withEnglishAlts(getCaseStudiesByIds(selectedCaseStudyIds, lang))
       : null,
-    needsBusinessAreas ? getAllBusinessAreas(lang) : null,
-    needsPosts ? getAllPosts(lang) : null,
+    needsBusinessAreas ? withEnglishAlts(getAllBusinessAreas(lang)) : null,
+    needsPosts ? withEnglishAlts(getAllPosts(lang)) : null,
     teamMemberIds.length ? getTeamMembersByIds(teamMemberIds, lang) : null,
     needsEmployees ? getAllTeam(lang) : null,
     needsEmployees ? getTeamTypes(lang) : null,
     needsSuppliers ? getAllSuppliers(lang) : null,
     testimonialIds.length
-      ? getTestimonialsByIds(testimonialIds, lang)
+      ? withEnglishAlts(getTestimonialsByIds(testimonialIds, lang))
       : null,
     needsVacancies ? getAllCareers(lang) : null,
     needsProcessAnimation ? getThemeOptions(lang) : null,
