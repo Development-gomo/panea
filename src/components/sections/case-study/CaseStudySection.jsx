@@ -34,7 +34,9 @@ export default function CaseStudySection({
   const label = labels.label;
   const sectionTitle = labels.title;
   const cta_text = labels.cta;
-  const ctaUrl = cta_url_copy || cta_url;
+  const cmsUrl = cta_url_copy || cta_url;
+  // English case pages have the Swedish "/cases/" saved in WordPress.
+  const ctaUrl = cmsUrl && lang === "en" ? "/en/cases" : cmsUrl;
 
   if (!cases.length) return null;
 
