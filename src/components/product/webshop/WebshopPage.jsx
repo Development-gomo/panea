@@ -8,6 +8,7 @@ import DownArrow from "../../../../public/down-arrow.svg";
 import WebshopHighlightBanner from "./HighlightBanner";
 import WebshopContactFormSection from "./ContactFormSection";
 import { stripHtmlWs as stripHtml } from "@/lib/htmlText";
+import { pickAlt } from "@/lib/mediaAlt";
 
 const heroImage =
   "https://backend.panea.se/wp-content/uploads/2026/05/solution-banner-img.jpg";
@@ -611,6 +612,10 @@ export default function WebshopPage({
   const selectedBrandCount = selectedBrands.length;
   const resolvedHeroTitle = heroTitle || getHeroTitle(page);
   const heroImageUrl = getHeroImage(page);
+  const heroBannerImage = getWebshopBanner(page)?.background_image;
+  const heroImageAlt = getImageUrl(heroBannerImage)
+    ? pickAlt(heroBannerImage?.alt, "")
+    : "";
   const heroCta = getHeroCta(page);
   const highlightBanner = getWebshopHighlightBanner(page);
   const contactForm = getWebshopContactForm(page);
@@ -643,7 +648,7 @@ export default function WebshopPage({
         >
           <Image
             src={heroImageUrl}
-            alt=""
+            alt={heroImageAlt}
             fill
             priority
             sizes="(min-width: 1440px) 1408px, calc(100vw - 48px)"

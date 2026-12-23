@@ -15,6 +15,7 @@ import useSliderSideOffset from "@/lib/useSliderSideOffset";
 import "swiper/css";
 import "swiper/css/pagination";
 import { decodeHtml, stripHtml } from "@/lib/htmlText";
+import { pickAlt } from "@/lib/mediaAlt";
 
 const MIN_LOOP_SLIDES = 8;
 
@@ -89,6 +90,13 @@ function getImageUrl(image) {
   );
 }
 
+// Alt text of an ACF image object ("" for a plain URL string).
+function getImageAlt(image) {
+  return image && typeof image === "object" && typeof image.alt === "string"
+    ? image.alt
+    : "";
+}
+
 function getButtons(rows) {
   const items = Array.isArray(rows) ? rows : rows ? [rows] : [];
 
@@ -147,11 +155,21 @@ function resolveSolutionRow(row) {
   const overrideImage =
     row?.solution ? getImageUrl(row?.background_image) : "";
 
-  const backgroundImage =
-    overrideImage ||
-    getImageUrl(defaults?.background_image) ||
-    getImageUrl(defaults?.backgroundImage) ||
-    getFeaturedImage(solution);
+  // Alt text of whichever image is actually used below.
+  let backgroundAlt = "";
+  let backgroundImage = "";
+  if (overrideImage) {
+    backgroundImage = overrideImage;
+    backgroundAlt = getImageAlt(row?.background_image);
+  } else if (getImageUrl(defaults?.background_image)) {
+    backgroundImage = getImageUrl(defaults.background_image);
+    backgroundAlt = getImageAlt(defaults.background_image);
+  } else if (getImageUrl(defaults?.backgroundImage)) {
+    backgroundImage = getImageUrl(defaults.backgroundImage);
+    backgroundAlt = getImageAlt(defaults.backgroundImage);
+  } else {
+    backgroundImage = getFeaturedImage(solution);
+  }
 
   const overrideButtons =
     row?.solution ? getButtons(row?.button_row) : [];
@@ -166,6 +184,7 @@ function resolveSolutionRow(row) {
     shortDescription,
     hoverText,
     backgroundImage,
+    backgroundAlt,
     buttons,
   };
 }
@@ -201,6 +220,7 @@ function SolutionSlideCard({ row, lang }) {
     shortDescription,
     hoverText,
     backgroundImage,
+    backgroundAlt,
     buttons,
   } = resolved;
 
@@ -235,7 +255,7 @@ function SolutionSlideCard({ row, lang }) {
       {backgroundImage && (
         <Image
           src={backgroundImage}
-          alt={title}
+          alt={pickAlt(backgroundAlt, title)}
           fill
           sizes="(max-width: 767px) calc(100vw - 48px), 31vw"
           className="object-cover transition-opacity duration-0 group-hover:duration-500 group-hover:opacity-0"

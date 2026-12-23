@@ -12,6 +12,12 @@ import CartSvg from "../../../public/cart_icon-new.svg";
 import MegaMenu from "./MegaMenu";
 import { getMenu, getThemeOptions, getTranslatedSlug } from "@/lib/api";
 import { DEFAULT_LANG, SUPPORTED_LANGS, langHref, langHome } from "@/config";
+import { pickAlt } from "@/lib/mediaAlt";
+
+const LOGO_ALT_FALLBACKS = {
+  sv: "Panea logotyp",
+  en: "Panea logo",
+};
 
 const QUOTE_CART_STORAGE_KEY = "panea_quote_cart";
 const QUOTE_CART_UPDATED_EVENT = "panea:quote-cart-updated";
@@ -471,10 +477,19 @@ export default function Header({
 
             if (!activeLogo) return null;
 
+            // Alt text of the logo object that is actually shown.
+            const activeLogoObject =
+              activeLogo === options?.logo_dark?.url
+                ? options?.logo_dark
+                : options?.logo_light;
+
             return (
               <Image
                 src={activeLogo}
-                alt="panea Logo"
+                alt={pickAlt(
+                  activeLogoObject?.alt,
+                  LOGO_ALT_FALLBACKS[lang] || LOGO_ALT_FALLBACKS.en
+                )}
                 width={37}
                 height={48}
                 className="object-contain"
