@@ -636,6 +636,18 @@ export default function Header({
           ) : (
             <>
               <Link
+                href={langHref("/webshop", lang)}
+                className="hidden min-[1320px]:inline-flex items-center justify-center
+                      rounded-[50px] border border-(--color-body) px-8 py-[15px]
+                      text-(--color-body) transition
+                      hover:bg-(--color-body) hover:text-(--color-white)"
+              >
+                <span className="text-[16px] leading-none whitespace-nowrap">
+                  {lang === "sv" ? "Webbshop" : "Webshop"}
+                </span>
+              </Link>
+
+              <Link
                 href={langHref(options.button_url, lang)}
                 className="inline-flex items-center justify-center
                       rounded-[50px] px-8 py-4 text-(--color-white)

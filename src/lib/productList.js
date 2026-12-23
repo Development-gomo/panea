@@ -178,3 +178,89 @@ export function getNonEmptyCategoryIds(categories = []) {
     .filter((category) => total(category) > 0)
     .map((category) => Number(category.id));
 }
+
+// The "Övrigt" / "Other" category always goes last in the sidebar. Matched by
+// slug (not label) so it works in both languages. Stable: every other
+// category keeps its current order.
+const OTHER_CATEGORY_SLUGS = ["ovrigt", "other"];
+
+export function moveOtherCategoryLast(categories = []) {
+  const isOther = (category) => OTHER_CATEGORY_SLUGS.includes(category?.slug);
+  return [
+    ...categories.filter((category) => !isOther(category)),
+    ...categories.filter(isOther),
+  ];
+}
+
+// ---- Product order: A–Ö by brand (supplier) name, then product name --------
+
+const BRAND_TAXONOMIES = ["product_brand", "pwb-brand", "pa_brand"];
+
+function plainText(value) {
+  if (value && typeof value === "object") {
+    return plainText(value.rendered ?? value.name ?? "");
+  }
+  return String(value ?? "")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
+    .replace(/&ndash;/g, "–")
+    .replace(/&rsquo;/g, "’")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .trim();
+}
+
+/**
+ * Sorts products A–Ö (sv) / A–Z (other) by brand name, then by product name.
+ * Products without a brand go last, sorted by name. Brand names come from the
+ * `brands` list the page already has (matched through `getBrandKeys`, the
+ * page's own product→brand-key reader), with the product's embedded brand
+ * term as fallback. No extra requests. Returns a new array.
+ */
+export function sortProductsByBrand(products, brands, lang, getBrandKeys) {
+  const collator = new Intl.Collator(lang === "sv" ? "sv" : "en", {
+    sensitivity: "base",
+    numeric: true,
+  });
+
+  const nameByKey = new Map();
+  (Array.isArray(brands) ? brands : []).forEach((brand) => {
+    const name = plainText(brand?.name);
+    if (!name) return;
+    if (brand.id) nameByKey.set(`id:${brand.id}`, name);
+    if (brand.slug) nameByKey.set(`slug:${brand.slug}`, name);
+  });
+
+  const brandName = (product) => {
+    const names = new Set();
+    (getBrandKeys(product) || []).forEach((key) => {
+      if (nameByKey.has(key)) names.add(nameByKey.get(key));
+    });
+
+    if (names.size === 0) {
+      (product?._embedded?.["wp:term"] || []).flat().forEach((term) => {
+        if (BRAND_TAXONOMIES.includes(term?.taxonomy) && term.name) {
+          names.add(plainText(term.name));
+        }
+      });
+    }
+
+    return [...names].sort(collator.compare)[0] || "";
+  };
+
+  return products
+    .map((product) => ({
+      product,
+      brand: brandName(product),
+      title: plainText(product?.title),
+    }))
+    .sort((a, b) => {
+      if (!a.brand !== !b.brand) return a.brand ? -1 : 1;
+      return (
+        (a.brand ? collator.compare(a.brand, b.brand) : 0) ||
+        collator.compare(a.title, b.title)
+      );
+    })
+    .map((entry) => entry.product);
+}
+

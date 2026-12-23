@@ -9,6 +9,7 @@ import WebshopHighlightBanner from "./HighlightBanner";
 import WebshopContactFormSection from "./ContactFormSection";
 import { stripHtmlWs as stripHtml } from "@/lib/htmlText";
 import { pickAlt } from "@/lib/mediaAlt";
+import { moveOtherCategoryLast, sortProductsByBrand } from "@/lib/productList";
 
 const heroImage =
   "https://backend.panea.se/wp-content/uploads/2026/05/solution-banner-img.jpg";
@@ -565,7 +566,7 @@ export default function WebshopPage({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [brandOpen]);
 
-  const parentCategories = useMemo(() => {
+  const filteredParentCategories = useMemo(() => {
     const topLevel = categories.filter((category) => !category.parent);
     if (products.length === 0) return topLevel;
 
@@ -576,12 +577,23 @@ export default function WebshopPage({
         category.slug === initialCategory
     );
   }, [categories, products, initialCategory]);
+  const parentCategories = useMemo(
+    () => moveOtherCategoryLast(filteredParentCategories),
+    [filteredParentCategories]
+  );
   const activeCategory = parentCategories.find(
     (category) => category.slug === initialCategory
   );
 
+  // A–Ö by brand, then product name, over ALL products (before filtering and
+  // pagination).
+  const sortedProducts = useMemo(
+    () => sortProductsByBrand(products, brands, lang, getProductBrandKeys),
+    [products, brands, lang]
+  );
+
   const filteredProducts = useMemo(() => {
-    let nextProducts = products;
+    let nextProducts = sortedProducts;
 
     if (activeCategory) {
       nextProducts = nextProducts.filter((product) =>
@@ -597,7 +609,7 @@ export default function WebshopPage({
     }
 
     return nextProducts;
-  }, [activeCategory, products, selectedBrands]);
+  }, [activeCategory, sortedProducts, selectedBrands]);
 
   const totalPages = Math.max(
     1,
@@ -683,10 +695,10 @@ export default function WebshopPage({
           <aside className="overflow-hidden rounded-[4px] border border-[#D5CDC1] bg-[#F2EBE2] self-start">
             <Link
               href={langHref("/webshop", lang)}
-              className={`flex min-h-[62px] w-full cursor-pointer items-center border-b border-[#D5CDC1] px-5 text-left text-[16px] font-normal transition ${
+              className={`flex min-h-[62px] w-full cursor-pointer items-center border-b border-[#D5CDC1] px-5 text-left text-[16px] transition ${
                 !activeCategory
-                  ? "text-[#1E2E31]"
-                  : "text-[#1E2E31] hover:bg-white/55"
+                  ? "font-semibold text-[#1E2E31]"
+                  : "font-normal text-[#1E2E31] hover:bg-white/55"
               }`}
             >
               {lang === "sv" ? "Alla kategorier" : "All categories"}
@@ -698,7 +710,7 @@ export default function WebshopPage({
                 key={category.id}
                 className={`flex min-h-[62px] w-full cursor-pointer items-center border-b border-[#D5CDC1] px-5 text-left text-[14px] leading-[1.35] transition last:border-b-0 ${
                   activeCategory?.id === category.id
-                    ? "bg-white text-[#1E2E31]"
+                    ? "bg-white font-semibold text-[#1E2E31]"
                     : "text-[#1E2E31]/80 hover:bg-white/55 hover:text-[#1E2E31]"
                 }`}
               >
